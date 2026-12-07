@@ -2,8 +2,10 @@
 
 Uses a READ ONLY database transaction, the configured storage, allowlist and
 existing index. Nothing is written except the new comparison CSV. Each case is
-retrieved twice (``rag_hybrid_enabled`` off/on); the evidence set must be
-identical and only its order may differ.
+retrieved once per variant: keyword only, hybrid with local character n-grams
+and, with ``--model``, hybrid with a local Ollama embedding model. The evidence
+set must be identical across variants and only its order may differ. Embedding
+calls go to Ollama on loopback only; vectors are never persisted.
 """
 
 import argparse
@@ -42,8 +44,13 @@ def expected_rank(row, citations):
     return None
 
 
-def run(db, storage, row, hybrid):
-    settings.rag_hybrid_enabled = hybrid
+def run(db, storage, row, variant):
+    settings.rag_hybrid_enabled = variant != "keyword"
+    if variant == "ngram":
+        settings.rag_hybrid_backend = "ngram"
+    elif variant != "keyword":
+        settings.rag_hybrid_backend = "ollama"
+        settings.rag_embedding_model = variant
     body = {
         "question": row["question"],
         "reservoir_id": row["reservoir_id"],
@@ -61,41 +68,56 @@ def run(db, storage, row, hybrid):
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--model",
+        help="Also compare a local Ollama embedding model, e.g. bge-m3",
+    )
     args = parser.parse_args()
     if args.output.exists():
         parser.error("Output exists; choose a new path")
+    variants = ["keyword", "ngram"] + ([args.model] if args.model else [])
+    labels = {"keyword": "keyword", "ngram": "ngram", args.model: "model"}
+    if args.model:
+        from app.services.rag_lite.hybrid import OllamaEmbedder
+
+        # Fail loudly here: inside retrieval a model failure silently keeps the
+        # keyword order, which would make the comparison meaningless.
+        OllamaEmbedder(args.model, 30).similarity("probe", ["probe"])
+        settings.rag_embedding_timeout_seconds = 30
     storage = get_storage()
     rows, results = [], []
     for path in COHORTS:
         rows += [(path.stem, row) for row in csv.DictReader(path.open())]
     with read_only_session() as db:
         for cohort, row in rows:
-            off = run(db, storage, row, False)
-            on = run(db, storage, row, True)
-            same_set = {c.citation_id for c in off.citations} == {
-                c.citation_id for c in on.citations
-            } and (off.pagination and off.pagination.total_results) == (
-                on.pagination and on.pagination.total_results
-            )
+            out = {v: run(db, storage, row, v) for v in variants}
+            base = out["keyword"]
             expected = bool(row["expected_record_id"] or row["expected_document_id"])
-            ranks = [
-                expected_rank(row, r.citations) if expected else None for r in (off, on)
-            ]
-            results.append(
-                {
-                    "cohort": cohort,
-                    "case_id": row["case_id"],
-                    "candidates": off.pagination.total_results
-                    if off.pagination
-                    else len(off.citations),
-                    "same_evidence_set": same_set,
-                    "same_status_reasons": (off.status, off.reason_codes)
-                    == (on.status, on.reason_codes),
-                    "keyword_rank": ranks[0] or "",
-                    "hybrid_rank": ranks[1] or "",
-                }
-            )
+            result = {
+                "cohort": cohort,
+                "case_id": row["case_id"],
+                "candidates": base.pagination.total_results
+                if base.pagination
+                else len(base.citations),
+            }
+            for variant in variants:
+                other = out[variant]
+                label = labels[variant]
+                if variant != "keyword":
+                    result[f"{label}_same_evidence_set"] = {
+                        c.citation_id for c in base.citations
+                    } == {c.citation_id for c in other.citations} and (
+                        base.pagination and base.pagination.total_results
+                    ) == (other.pagination and other.pagination.total_results)
+                    result[f"{label}_same_status_reasons"] = (
+                        base.status,
+                        base.reason_codes,
+                    ) == (other.status, other.reason_codes)
+                rank = expected_rank(row, other.citations) if expected else None
+                result[f"{label}_rank"] = rank or ""
+            results.append(result)
     settings.rag_hybrid_enabled = False
+    settings.rag_hybrid_backend = "ngram"
     with args.output.open("x", newline="") as stream:
         writer = csv.DictWriter(
             stream, fieldnames=list(results[0]), lineterminator="\n"
@@ -104,33 +126,41 @@ def main() -> int:
         writer.writerows(results)
 
     def metrics(key):
-        ranked = [
-            r[key] for r in results if r["keyword_rank"] != "" or r["hybrid_rank"] != ""
-        ]
         scored = [r[key] for r in results if r["keyword_rank"] != ""]
         return {
             "hit@1": sum(rank == 1 for rank in scored),
             "hit@3": sum(rank != "" and rank <= 3 for rank in scored),
             "mrr": round(
-                sum(1 / rank for rank in ranked if rank) / max(len(scored), 1), 4
+                sum(1 / rank for rank in scored if rank) / max(len(scored), 1), 4
             ),
             "cases": len(scored),
         }
 
+    hybrids = [labels[v] for v in variants if v != "keyword"]
     summary = {
         "cases": len(results),
-        "evidence_set_unchanged": sum(r["same_evidence_set"] for r in results),
-        "status_and_reasons_unchanged": sum(r["same_status_reasons"] for r in results),
         "keyword": metrics("keyword_rank"),
-        "hybrid": metrics("hybrid_rank"),
-        "changed_rank": [
-            (r["case_id"], r["keyword_rank"], r["hybrid_rank"])
-            for r in results
-            if r["keyword_rank"] != r["hybrid_rank"]
-        ],
     }
-    print(json.dumps(summary, indent=2))
-    return 0 if summary["evidence_set_unchanged"] == len(results) else 1
+    for label in hybrids:
+        summary[label] = {
+            **metrics(f"{label}_rank"),
+            "evidence_set_unchanged": sum(
+                r[f"{label}_same_evidence_set"] for r in results
+            ),
+            "status_and_reasons_unchanged": sum(
+                r[f"{label}_same_status_reasons"] for r in results
+            ),
+            "changed_rank": [
+                (r["case_id"], r["keyword_rank"], r[f"{label}_rank"])
+                for r in results
+                if r["keyword_rank"] != r[f"{label}_rank"]
+            ],
+        }
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    unchanged = all(
+        summary[label]["evidence_set_unchanged"] == len(results) for label in hybrids
+    )
+    return 0 if unchanged else 1
 
 
 if __name__ == "__main__":

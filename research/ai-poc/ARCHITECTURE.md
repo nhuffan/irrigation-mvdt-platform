@@ -23,7 +23,7 @@ flowchart LR
 ## Request path
 
 1. **Scope.** One reservoir, and either one asset or an explicit search over all authorized PDFs. Parent and child assets never inherit each other's values.
-2. **Retrieve.** An exact SQL lookup for reviewed technical fields, then a keyword search over authorized PDF passages. Every meaningful keyword, number, diacritic and concept constraint must match. Questions about present condition, safety, advice or bypassing the rules stop here (`OUT_OF_SCOPE`). Optional hybrid re-ranking only reorders passages that were already admitted.
+2. **Retrieve.** An exact SQL lookup for reviewed technical fields, then a keyword search over authorized PDF passages. Every meaningful keyword, number, diacritic and concept constraint must match. Questions about present condition, safety, advice or bypassing the rules stop here (`OUT_OF_SCOPE`). Optional hybrid re-ranking (local character n-grams, or a local embedding model such as bge-m3 via Ollama) only reorders passages that were already admitted.
 3. **Authorize and screen.** The model only receives evidence listed in a separate model-processing grant, pinned by record fingerprint or PDF checksum. Private data is processed only by a loopback Ollama model with cloud features disabled. A hosted model (Claude) is accepted only with `APP_ENV=demo` and a `SYNTHETIC_DEMO` grant. Passages that read as instructions to an AI (`injection.py`) stay visible as evidence but are withheld from the model, so an answer can never cite them.
 4. **Generate.** Evidence is sent as short aliases (`E1`, `E2`) with values, units and provenance status, never as real IDs or links. The output must be structured JSON (`answer`, `citation_ids`).
 5. **Validate (fail closed).** The server maps aliases back to real citations, then checks that:
@@ -53,7 +53,7 @@ A per-host disclosure grant controls excerpts (`allow_evidence`) and links (`all
 | Guardrail eval: 23 adversarial cases | Synthetic evidence, scripted model | CI on every push |
 | Same eval with a real local model | Synthetic evidence | `--provider ollama` |
 | Retrieval regression and private grounded cohort | Private corpus, local only | `scripts/evaluate_rag_lite.py` |
-| Keyword vs hybrid ranking | Private corpus, read-only | `scripts/compare_rag_hybrid.py` |
+| Keyword vs n-gram vs embedding-model ranking | Private corpus, read-only | `scripts/compare_rag_hybrid.py --model bge-m3` |
 
 ## Known limits
 

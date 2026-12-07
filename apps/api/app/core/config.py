@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -18,6 +19,10 @@ class Settings(BaseSettings):
     rag_lite_max_context_chars: int = 12000
     # Opt-in re-ranking of admitted PDF passages; never widens the evidence set.
     rag_hybrid_enabled: bool = False
+    # "ngram" (local character n-grams) or "ollama" (local embedding model).
+    rag_hybrid_backend: Literal["ngram", "ollama"] = "ngram"
+    rag_embedding_model: str = "bge-m3"
+    rag_embedding_timeout_seconds: float = Field(default=5, ge=1, le=30)
 
     rag_generation_enabled: bool = False
     rag_provider: str = "none"

@@ -499,7 +499,7 @@ def retrieve(
             candidates.append((doc, chunk, tokens(chunk["text"])))
     ranked = rank_document_chunks(candidates, search_question, query_tokens)
     if getattr(settings, "rag_hybrid_enabled", False):
-        ranked = hybrid.rerank(ranked, search_question)
+        ranked = hybrid.rerank(ranked, search_question, hybrid.similarity_for(settings))
     limitations.append(
         "PDF search requires all search keywords; exact normalized phrases rank first. "
         "Explicit query diacritics constrain matches; unaccented words remain "
