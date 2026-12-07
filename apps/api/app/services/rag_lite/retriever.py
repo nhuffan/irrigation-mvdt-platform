@@ -12,7 +12,7 @@ from app.models.data_source import DataSource
 from app.models.media import Document
 from app.schemas.rag_lite import Citation, RagPagination
 from app.services.om_service import list_records
-from app.services.rag_lite import hybrid
+from app.services.rag_lite import hybrid, ocr
 from app.services.rag_lite.answer import respond
 from app.services.rag_lite.indexer import digest, inspect_document, load_allowlist
 from app.services.rag_lite.sections import scoped_chunks
@@ -472,6 +472,17 @@ def retrieve(
         reasons.append("NO_DIRECT_DOCUMENT")
     for doc in documents:
         index, issues = inspect_document(storage, settings, doc, allowlist)
+        extra, issues, stale_ocr = ocr.apply(settings, doc, index, issues)
+        if stale_ocr:
+            limitations.append(
+                "An OCR sidecar is stale or invalid; its scanned pages were not searched"
+            )
+        if extra:
+            limitations.append(
+                "Some passages are machine-read (OCR) from scanned pages. They may "
+                "contain misread characters or numbers, are never sent to a model "
+                "and must be checked against the original page"
+            )
         reasons.extend(issues)
         if any(
             code in issues
@@ -482,11 +493,16 @@ def retrieve(
             )
         if "IMAGE_ONLY" in issues or "EXTRACTION_LIMITED" in issues:
             limitations.append(
-                "Search covers only indexed passages; some authorized original pages were excluded or have limited extracted text. OCR is outside scope"
+                "Search covers only indexed passages; some authorized original pages were excluded or have limited extracted text. "
+                + (
+                    "Scanned pages below the OCR confidence threshold stay unsearchable"
+                    if "OCR_TEXT" in issues
+                    else "OCR is outside scope"
+                )
             )
         if not index:
             continue
-        chunks = scoped_chunks(index, request.asset_id)
+        chunks = scoped_chunks(index, request.asset_id) + extra
         if request.asset_id and index["chunks"] and not chunks:
             reasons.append("NO_SCOPED_PASSAGE")
             limitations.append(
@@ -528,6 +544,8 @@ def retrieve(
                 if doc.source.source_date
                 else None,
                 authority=doc.source.authority_level,
+                extraction=chunk.get("source", "text"),
+                ocr_confidence=chunk.get("confidence"),
             )
         )
     if request.all_authorized_docs:

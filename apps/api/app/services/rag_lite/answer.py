@@ -134,26 +134,39 @@ def generate_answer(
     trace = result.trace if result.trace is not None else AnswerTrace()
     result.trace = trace
     # Instruction-like passages stay visible as evidence but never reach the
-    # model, so a generated answer can never cite or repeat them.
-    screened = [c for c in evidence if not instruction_like(c.excerpt)]
-    withheld = len(evidence) - len(screened)
-    if withheld:
+    # model, so a generated answer can never cite or repeat them. Machine-read
+    # (OCR) passages are withheld too: a misread number would otherwise pass
+    # the number check, which compares the answer with that same text.
+    machine_read = [c for c in evidence if c.extraction == "ocr"]
+    instructions = [
+        c for c in evidence if c.extraction != "ocr" and instruction_like(c.excerpt)
+    ]
+    screened = [c for c in evidence if c not in machine_read and c not in instructions]
+    if instructions:
         result.limitations.append(
             "A passage that reads as instructions to an AI is shown as evidence "
             "but was not sent to the model"
         )
-    if not screened:
-        trace.add(
-            "screening",
-            "failed",
-            f"{withheld} passage(s) read as instructions to an AI; none sent to the model",
+    if machine_read:
+        result.limitations.append(
+            "Machine-read (OCR) passages are shown as evidence but were not sent "
+            "to the model"
         )
+    withheld = [
+        f"{len(instructions)} passage(s) read as instructions to an AI"
+        if instructions
+        else "",
+        f"{len(machine_read)} machine-read (OCR) passage(s)" if machine_read else "",
+    ]
+    withheld = "; ".join(part for part in withheld if part)
+    if not screened:
+        trace.add("screening", "failed", f"{withheld}; none sent to the model")
         trace.skip_remaining("Not reached after a failed check")
         return generation_unavailable(result)
     trace.add(
         "screening",
         "passed",
-        f"{withheld} instruction-like passage(s) withheld from the model"
+        f"{withheld} withheld from the model"
         if withheld
         else "No instruction-like passage in the evidence",
     )

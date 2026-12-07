@@ -53,6 +53,9 @@ function Passage({ citation: c }: { citation: RagCitation }) {
   const original = citationHref(c, "original");
   return <section id={c.citation_id} tabIndex={-1} className={styles.passage} aria-label={`Physical PDF page ${c.page ?? "unknown"}`}>
     <p className={styles.pageLabel}>Physical PDF page {c.page ?? "Unknown"}</p>
+    {c.extraction === "ocr" && <p className={styles.ocrNote}>
+      <strong>Machine-read (OCR)</strong>{typeof c.ocr_confidence === "number" && <> · confidence {Math.round(c.ocr_confidence * 100)}%</>} · Characters and numbers may be misread; check the original page. Not sent to the model.
+    </p>}
     <div className={styles.excerpt}><p className={styles.clamp}>{c.excerpt}</p><details>
       <summary><span className={styles.expandText}>Expand excerpt</span><span className={styles.collapseText}>Collapse excerpt</span></summary>
       <p className={styles.fullExcerpt}>{c.excerpt}</p>

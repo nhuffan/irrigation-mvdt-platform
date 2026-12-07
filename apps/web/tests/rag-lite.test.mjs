@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { citationHref, displayValue, evidenceReasonText, metadataLabel, groupDocuments, criticalRetrievalIssue, searchFeedback, paginationItems } from '../src/lib/rag-lite.ts';
+import { TRACE_STEP_LABELS, citationHref, displayValue, evidenceReasonText, metadataLabel, groupDocuments, criticalRetrievalIssue, searchFeedback, paginationItems } from '../src/lib/rag-lite.ts';
 
 const resultHeading = result => searchFeedback(result).title;
 
@@ -218,12 +218,13 @@ test('provider failure and limited text coverage are distinct from document inte
 
 
 test('structured empty reasons distinguish absent links, limited text, authorization and completed no-match', () => {
-  const codes = ['NO_DIRECT_DOCUMENT', 'NO_REVIEWED_ATTRIBUTE', 'NOT_AUTHORIZED', 'IMAGE_ONLY', 'INDEX_INVALID', 'DOCUMENT_MISSING', 'DOCUMENT_INVALID', 'EXTRACTION_LIMITED', 'NO_MATCH', 'SOURCE_METADATA_UNKNOWN', 'OUT_OF_SCOPE', 'SCOPE_MISMATCH'];
+  const codes = ['NO_DIRECT_DOCUMENT', 'NO_REVIEWED_ATTRIBUTE', 'NOT_AUTHORIZED', 'IMAGE_ONLY', 'INDEX_INVALID', 'DOCUMENT_MISSING', 'DOCUMENT_INVALID', 'EXTRACTION_LIMITED', 'NO_MATCH', 'SOURCE_METADATA_UNKNOWN', 'OUT_OF_SCOPE', 'SCOPE_MISMATCH', 'OCR_TEXT'];
   const messages = codes.map(evidenceReasonText);
   assert.equal(new Set(messages).size, codes.length);
   assert.ok(messages.every(message => typeof message === 'string' && message.length > 0));
   assert.match(evidenceReasonText('NO_DIRECT_DOCUMENT'), /Technical records may still be available/);
   assert.match(evidenceReasonText('IMAGE_ONLY'), /no OCR/);
+  assert.match(evidenceReasonText('OCR_TEXT'), /never sent to a model/);
   assert.match(evidenceReasonText('SOURCE_METADATA_UNKNOWN'), /not independent/);
   assert.equal(evidenceReasonText('unknown-future-code'), null);
 });
@@ -271,4 +272,9 @@ test('result heading uses the full count, while current-page grouping retains ev
   assert.equal(searchFeedback(paged).title, '12 references');
   assert.deepEqual(groupDocuments(paged.citations)[0].citations, current);
   assert.equal(searchFeedback({...paged, reason_codes:['INDEX_INVALID']}).title, '12 references · incomplete');
+});
+
+test('machine-read (OCR) passages are named in the screening step label', () => {
+  assert.match(TRACE_STEP_LABELS.screening, /machine-read \(OCR\)/);
+  assert.match(TRACE_STEP_LABELS.screening, /instruction-like/);
 });

@@ -1,6 +1,7 @@
 """Live read-only coverage, using the same scope and integrity gates as retrieval."""
 
 from app.schemas.rag_lite import RagCoverage, RagCoverageDiagnostics
+from app.services.rag_lite import ocr
 from app.services.rag_lite.indexer import inspect_document, load_allowlist
 from app.services.rag_lite.retriever import (
     EvidenceSelection,
@@ -72,6 +73,7 @@ def search_coverage(
     }
     for doc in docs:
         index, issues = inspect_document(storage, settings, doc, allowlist)
+        extra, issues, _ = ocr.apply(settings, doc, index, issues)
         reasons.extend(issues)
         if diag:
             for code in issues:
@@ -80,7 +82,10 @@ def search_coverage(
         if "NOT_AUTHORIZED" in issues:
             continue
         result.authorized_documents += 1
-        chunks = scoped_chunks(index, asset_id) if index else []
+        chunks = scoped_chunks(index, asset_id) + extra if index else []
+        if extra:
+            result.ocr_documents = (result.ocr_documents or 0) + 1
+            result.ocr_pages = (result.ocr_pages or 0) + len({c["page"] for c in extra})
         if chunks:
             result.searchable_documents += 1
             result.searchable_pages += len({c["page"] for c in chunks})

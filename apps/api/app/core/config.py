@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     rag_hybrid_backend: Literal["ngram", "ollama"] = "ngram"
     rag_embedding_model: str = "bge-m3"
     rag_embedding_timeout_seconds: float = Field(default=5, ge=1, le=30)
+    # Search machine-read (OCR) sidecars of scanned pages; evidence only.
+    rag_ocr_enabled: bool = False
 
     rag_generation_enabled: bool = False
     rag_provider: str = "none"

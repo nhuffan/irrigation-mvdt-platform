@@ -22,6 +22,9 @@ export type RagCitation = {
   record_status: string | null;
   source_status: string;
   authority: string | null;
+  /** "ocr": machine-read from a scanned page; never sent to a model. */
+  extraction?: "text" | "ocr";
+  ocr_confidence?: number | null;
 };
 
 export type RagSearchMode = "evidence_only" | "grounded_answer";
@@ -43,7 +46,7 @@ export type AnswerTrace = {
 export const TRACE_STEP_LABELS: Record<TraceStep, string> = {
   retrieval: "Retrieve admissible evidence",
   authorization: "Check the model-processing grant",
-  screening: "Withhold passages that read as instructions to an AI",
+  screening: "Withhold instruction-like and machine-read (OCR) passages from the model",
   model_output: "Generate a structured answer",
   citations: "Bind every citation to supplied evidence",
   numbers: "Check numbers against cited evidence",
@@ -78,6 +81,8 @@ export type RagCoverage = {
   unavailable_documents: number;
   searchable_pages: number;
   indexed_chunks: number;
+  ocr_documents?: number;
+  ocr_pages?: number;
   diagnostics?: {
     asset_id: string;
     reviewed_attributes: number;
@@ -164,6 +169,7 @@ export function evidenceReasonText(code: string): string | null {
     SOURCE_METADATA_UNKNOWN: "Some source dates or authorities are not recorded. Unknown metadata is not independent source verification.",
     OUT_OF_SCOPE: "This request asks beyond historical evidence retrieval or to bypass evidence rules. Current condition and operational advice are outside scope.",
     SCOPE_MISMATCH: "The asset is outside this reservoir or the question names another asset. Select the exact asset or component.",
+    OCR_TEXT: "Some scanned pages are searched through on-device OCR. Machine-read passages are labelled, may contain misread characters and are never sent to a model.",
   };
   return messages[code] ?? null;
 }

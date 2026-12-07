@@ -37,6 +37,7 @@
 .metadata dd { font-size: var(--type-sm); line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
 .documentHeading { padding-bottom: 22px; border-bottom: 1px solid #e5ebe6; }
 .passage { min-width: 0; padding-top: 22px; }
+.ocrNote { font-size: var(--type-xs); line-height: 1.5; color: #6b4e16; background: #fbf3e2; border-left: 3px solid #c8962e; padding: 6px 10px; margin: -4px 0 12px; border-radius: 0 4px 4px 0; }
 .pageLabel { color: #66785f; font-size: var(--type-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 12px; }
 .excerpt { margin: 0 0 18px; }
 .excerpt summary { list-style: none; cursor: pointer; }

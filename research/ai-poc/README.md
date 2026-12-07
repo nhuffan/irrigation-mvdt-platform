@@ -52,6 +52,18 @@ The preview shows **Grounded answer** when model readiness and the reservoir gra
 
 `RAG_HYBRID_BACKEND=ollama` swaps the n-gram vectors for a pretrained multilingual embedding model served by Ollama on loopback (`RAG_EMBEDDING_MODEL`, default `bge-m3`; `ollama pull bge-m3`, about 1.2 GB). It uses the `:local` model reference, refuses models without the `embedding` capability or with a remote host, keeps vectors only in a bounded in-memory cache and, on any failure or timeout (`RAG_EMBEDDING_TIMEOUT_SECONDS`), keeps the keyword order. Add `--model bge-m3` to the comparison to measure it; on the fixed cohorts it also changed no rank (see Stage 30).
 
+## Optional OCR for scanned pages
+
+Scanned PDFs have no extractable text, so keyword search cannot read them. `scripts/build_rag_ocr.py` (macOS only) reads those pages on-device with Apple Vision (`scripts/ocr/vision_ocr.swift`, Vietnamese and English; no download, no network) and writes a separate `{document_id}.ocr.json` sidecar next to the page index. It only reads authorized documents whose checksum, index and scope pin are valid, only documents without a reviewed section profile, and only pages with no extracted characters. The page index, corpus manifest, allowlist and pins are never modified. Pages below the confidence threshold (0.85; drawings and stamps) are recorded but not searchable.
+
+```bash
+cd apps/api
+swiftc -O -o /tmp/vision_ocr scripts/ocr/vision_ocr.swift
+RAG_LITE_ALLOWLIST_PATH=... uv run python -m scripts.build_rag_ocr --helper /tmp/vision_ocr
+```
+
+`RAG_OCR_ENABLED=true` (default off) then searches those passages with the same all-keywords, authorization and scope rules. Each one is labelled **Machine-read (OCR)** with its confidence, links to the original page, and is **never sent to a generation model**: a misread digit would otherwise pass the number check, which compares the answer with that same text. `scripts.compare_rag_ocr` checks that text-extracted evidence is unchanged on the fixed cohorts (see Stage 31).
+
 ## Optional remote MCP transport
 
 The standalone `app.mcp.remote:app` starts with `/mcp` disabled. For an authorized deployment, configure `MVDT_MCP_REMOTE_ENABLED=true`, the exact HTTPS URL ending in `/mcp`, the trusted issuer, its RS256 PEM public key and a separate remote disclosure grant using the variables in `apps/api/.env.example`. The reverse proxy must preserve the public Host and trusted HTTPS scheme. Apply shared rate and connection limits at the proxy and keep the original-content API private. Use the issuer's current public signing key and restart the resource server after key rotation.

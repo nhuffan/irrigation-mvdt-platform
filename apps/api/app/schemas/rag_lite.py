@@ -58,6 +58,10 @@ class Citation(BaseModel):
     record_status: str | None = None
     source_status: str
     authority: str | None = None
+    # "ocr": machine-read from a scanned page; may contain misread characters
+    # and is never sent to a generation model.
+    extraction: Literal["text", "ocr"] = "text"
+    ocr_confidence: float | None = None
 
 
 EvidenceReason = Literal[
@@ -74,6 +78,7 @@ EvidenceReason = Literal[
     "SOURCE_METADATA_UNKNOWN",
     "OUT_OF_SCOPE",
     "SCOPE_MISMATCH",
+    "OCR_TEXT",
 ]
 
 
@@ -163,4 +168,7 @@ class RagCoverage(BaseModel):
     unavailable_documents: int = 0
     searchable_pages: int = 0
     indexed_chunks: int = 0
+    # Present only when OCR passages were searched (RAG_OCR_ENABLED).
+    ocr_documents: int | None = None
+    ocr_pages: int | None = None
     diagnostics: RagCoverageDiagnostics | None = None
