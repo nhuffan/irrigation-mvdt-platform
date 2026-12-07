@@ -62,6 +62,16 @@ Deploy: a dedicated PostGIS database (Neon, `CREATE EXTENSION postgis;`), the AP
 
 `RAG_HYBRID_BACKEND=ollama` swaps the n-gram vectors for a pretrained multilingual embedding model served by Ollama on loopback (`RAG_EMBEDDING_MODEL`, default `bge-m3`; `ollama pull bge-m3`, about 1.2 GB). It uses the `:local` model reference, refuses models without the `embedding` capability or with a remote host, keeps vectors only in a bounded in-memory cache and, on any failure or timeout (`RAG_EMBEDDING_TIMEOUT_SECONDS`), keeps the keyword order. Add `--model bge-m3` to the comparison to measure it; on the fixed cohorts it also changed no rank (see Stage 30).
 
+## Paraphrase cohort and semantic fallback (measurement)
+
+Keyword search needs every meaningful keyword, so paraphrased and cross-language questions miss reviewed evidence. [rag_lite_paraphrase_cases.csv](rag_lite_paraphrase_cases.csv) holds 38 AI-written cases tied to existing reviewed records or pinned pages (synonym, cross-language, unaccented) plus 10 negatives, several deliberately close to real fields. `app/services/rag_lite/semantic.py` scores the same admissible pool keyword search uses (scope, authorization, index, excluded passages, optional OCR) with a local embedding model after the numeric-literal gate; it is **not wired into retrieval**. Measure from `apps/api` with Ollama and `bge-m3` running:
+
+```bash
+RAG_LITE_ALLOWLIST_PATH=... uv run python -m scripts.evaluate_rag_semantic --output <new.csv>
+```
+
+Result (Stage 32): the model ranks the right reviewed field first in most paraphrases, but its score cannot decide *whether* evidence exists, so admitting evidence automatically produced wrong evidence. The next step is "did you mean" suggestions the user confirms, not automatic evidence.
+
 ## Optional OCR for scanned pages
 
 Scanned PDFs have no extractable text, so keyword search cannot read them. `scripts/build_rag_ocr.py` (macOS only) reads those pages on-device with Apple Vision (`scripts/ocr/vision_ocr.swift`, Vietnamese and English; no download, no network) and writes a separate `{document_id}.ocr.json` sidecar next to the page index. It only reads authorized documents whose checksum, index and scope pin are valid, only documents without a reviewed section profile, and only pages with no extracted characters. The page index, corpus manifest, allowlist and pins are never modified. Pages below the confidence threshold (0.85; drawings and stamps) are recorded but not searchable.

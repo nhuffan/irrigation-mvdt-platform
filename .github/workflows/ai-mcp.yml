@@ -51,6 +51,7 @@ jobs:
           tests/test_rag_lite_hybrid.py
           tests/test_rag_lite_hosted_provider.py
           tests/test_rag_lite_ocr.py
+          tests/test_rag_lite_semantic.py
       - name: Scripted grounded-answer guardrail evaluation
         run: uv run python -m scripts.evaluate_rag_generation --output "$RUNNER_TEMP/guardrails.csv"
       - name: Seed the synthetic public demo twice (idempotent)
