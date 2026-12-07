@@ -1,6 +1,6 @@
 # Level 1 prototype — historical comparison evidence
 
-This report retains the source snapshot measured 21 October 2026. The current live presenter route is [root DEMO.md](../../DEMO.md). The 19-page FINAL EN paper is an earlier reporting cohort and remains unchanged. This companion is a completed comparison of measured data; it does not add results to the historical paper. Current software interaction acceptance is **LEVEL1_ACCEPTED_WITH_DISCLOSED_LIMITS**, based on actual browser observations; full Stage5B independently remains **NOT_READY**.
+This report retains the source snapshot measured 21 October 2026. The current live presenter route is root `DEMO.md` (removed 2026-12-07; see the [root README](../../README.md)). The 19-page FINAL EN paper is an earlier reporting cohort and remains unchanged. This companion is a completed comparison of measured data; it does not add results to the historical paper. Current software interaction acceptance is **LEVEL1_ACCEPTED_WITH_DISCLOSED_LIMITS**, based on actual browser observations; full Stage5B independently remains **NOT_READY**.
 
 ## Opening statement
 
@@ -34,7 +34,7 @@ The fresh production build succeeds. All 25 availability indicators replay from 
 
 ## Current demonstration guide
 
-Use [root DEMO.md](../../DEMO.md) for the current whole-project sequence. The measurements and browser observations in this report retain their original build, dataset and dates; recheck the live application before treating them as current. The [closure report](LEVEL1_PROJECT_CLOSURE_REPORT.md) preserves the original limitations and replay commands.
+Use root `DEMO.md` (removed 2026-12-07; see the [root README](../../README.md)) for the current whole-project sequence. The measurements and browser observations in this report retain their original build, dataset and dates; recheck the live application before treating them as current. The [closure report](LEVEL1_PROJECT_CLOSURE_REPORT.md) preserves the original limitations and replay commands.
 
 ## Scientific limits to state explicitly
 

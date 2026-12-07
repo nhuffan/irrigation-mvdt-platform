@@ -24,10 +24,18 @@
 
 - Với O&M: giữ nguyên dữ liệu thiếu và các giá trị conflict; current condition chỉ lấy record VERIFIED mới nhất. Không dùng seed development làm bằng chứng nghiên cứu.
 
+## Hướng phát triển
+
+- Hướng chính duy nhất: **trợ lý tra cứu bằng chứng lịch sử bằng AI** cho hồ đang quản lý: tìm bằng chứng (RAG-lite, OCR, re-ranking), trả lời có trích dẫn, guardrail, MCP và bộ đánh giá. Mỗi stage mới phải phục vụ hướng này và đo được bằng cohort/eval cố định.
+- GIS, 3D, O&M, registry và methodology chỉ bảo trì: sửa lỗi, giữ test xanh, điều chỉnh nhỏ khi tính năng AI cần. Không mở rộng các phần này nếu người dùng không yêu cầu.
+- Giữ nguyên các nguyên tắc của hướng này: dữ liệu thật chỉ xử lý local; mọi tính năng mới mặc định tắt cho tới khi đo xong; evidence không đủ tin cậy (OCR, đoạn giống chỉ thị) chỉ hiển thị, không gửi cho model; không đánh giá hiện trạng, an toàn hay đưa lời khuyên vận hành.
+
 ## Git workflow
 
-- Làm việc trực tiếp trên `main`; không tạo branch riêng trừ khi người dùng yêu cầu. Chỉ commit hoặc push sau khi người dùng đồng ý rõ ràng; hoàn thành stage không tự động cho phép commit/push.
-- Trước khi sửa, kiểm tra working tree và đồng bộ remote; giữ nguyên thay đổi đang có của người dùng. Trước khi push, chạy các kiểm tra phù hợp và cập nhật `STAGE_OUTPUTS.md` khi hoàn thành stage.
+- Chỉ dùng một nhánh `main`; không tạo branch riêng trừ khi người dùng yêu cầu.
+- Khi một stage/tính năng hoàn thành và các kiểm tra phù hợp đều pass, được tự commit và push lên `main` mà không cần hỏi lại. Push `main` sẽ tự deploy web lên Vercel production. Nếu kiểm tra fail hoặc bị bỏ qua thì không commit/push và báo rõ.
+- Trước khi sửa, kiểm tra working tree và đồng bộ remote; giữ nguyên thay đổi đang có của người dùng và không đưa file của người dùng vào commit nếu không được yêu cầu. Trước khi push, cập nhật `STAGE_OUTPUTS.md` khi hoàn thành stage.
+- Vẫn phải hỏi trước: deploy lại API trên Render, xóa branch/tag, sửa secret hoặc biến môi trường trên dịch vụ, và mọi thao tác khó hoàn tác.
 - Không force-push hoặc viết lại lịch sử `main`.
 - Không thêm mục Publication approval hoặc nhật ký xin duyệt/commit/push vào tài liệu; chỉ ghi kết quả kỹ thuật và kiểm tra của stage.
 

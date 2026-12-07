@@ -36,9 +36,19 @@ The separate model grant is a JSON object with `version: 1`, `authorization`, `p
 
 The preview shows **Grounded answer** when model readiness and the reservoir grant are available. Start with **Evidence only**, then ask for an answer in the same scope and follow its citation to the record or physical PDF page. Back and reload restore the evidence search. If the model fails, the retrieval evidence remains available. The daily limit and concurrency cap apply per API worker, so use one worker for a single local quota.
 
-## Synthetic demo corpus
+## Synthetic public demo
 
-`apps/api/tests/demo_corpus.py` defines a fictional **Demo Reservoir** labelled `SYNTHETIC DEMO DATA - not research evidence`: two assets (main dam and child spillway), three reviewed attributes, a deterministic four-page design PDF (English, unaccented Vietnamese and two prompt-injection probe pages) and a text-free PDF. Every value was written for this project. Tests insert the rows only inside a rolled-back transaction and write the PDFs, allowlist and index only to a temporary directory; nothing reaches the research database, `storage/` or the real allowlist, and the corpus never appears in the UI. Run `cd apps/api && uv run python -m pytest -q tests/test_demo_corpus.py`.
+`app/demo/corpus.py` defines the fictional **Demo Reservoir** (`SYNTHETIC DEMO DATA - not research evidence`): 4 assets with geometry, 9 reviewed records, fictional O&M, a box GLB model and a design PDF with prompt-injection probe pages. Real data never goes into the demo database, storage or model; tests use the same corpus inside a rolled-back transaction (`tests/test_demo_corpus.py`).
+
+Local run with a local model (empty tmpfs PostGIS, Ollama on loopback; stop with Ctrl+C and `docker stop mvdt-demo-db`):
+
+```bash
+docker run -d --rm --name mvdt-demo-db -e POSTGRES_USER=demo -e POSTGRES_PASSWORD=demo -e POSTGRES_DB=demo -p 127.0.0.1:55433:5432 --tmpfs /var/lib/postgresql/data postgis/postgis:17-3.5
+cd apps/api && export APP_ENV=demo DATABASE_URL=postgresql+psycopg://demo:demo@127.0.0.1:55433/demo STORAGE_ROOT=/tmp/mvdt-demo/storage RAG_LITE_ENABLED=true RAG_LITE_ALLOWLIST_PATH=/tmp/mvdt-demo/storage/rag-lite/allowlist.json RAG_LITE_INDEX_DIR=/tmp/mvdt-demo/storage/rag-lite RAG_GENERATION_ENABLED=true RAG_PROVIDER=ollama RAG_OLLAMA_MODEL=qwen2.5:3b RAG_GENERATION_AUTHORIZATION_PATH=/tmp/mvdt-demo/storage/rag-lite/model-grant.json FRONTEND_ORIGIN=http://localhost:3101 && uv run alembic upgrade head && uv run python -m scripts.seed_demo && uv run fastapi run app/main.py --host 127.0.0.1 --port 8100
+NEXT_PUBLIC_SITE_MODE=synthetic-demo NEXT_PUBLIC_RESERVOIR_ID=783192da-26d8-51c0-9548-0070e3a993bf API_BASE_URL=http://127.0.0.1:8100/api/v1 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8100/api/v1 pnpm --dir apps/web dev --port 3101
+```
+
+Deploy: a dedicated PostGIS database (Neon, `CREATE EXTENSION postgis;`), the API on Render from `render.yaml` (secrets `DATABASE_URL`, `FRONTEND_ORIGIN`, optional `ANTHROPIC_API_KEY`; each start migrates and re-seeds; manual deploys) and the web on Vercel with root `apps/web` and the same `NEXT_PUBLIC_*` variables pointing at the Render API. Without a real Anthropic key the public site runs evidence-only. The seed refuses a database that holds any other reservoir.
 
 ## Grounded-answer evaluation
 
@@ -109,14 +119,14 @@ pnpm --dir apps/web build
 node --test apps/web/tests/*.test.mjs
 ```
 
-The evaluator requires running enabled local services and the pinned corpus. Its default output is a new timestamped CSV. Choose a fresh path for each run. For grounded-answer cases, use an optional `expected_answer_text` column to check a required phrase alongside the expected record or page. The evaluator also checks that an answered response binds every inline citation to the returned citations. Review all other generated claims against the cited source. [Cases](rag_lite_eval_cases.csv) contain source-checked expected record/page IDs and [results](rag_lite_eval_results.csv) are measured runs, separate from the historical participant study.
+The evaluator requires running enabled local services and the pinned corpus. Its default output is a new timestamped CSV. Choose a fresh path for each run. For grounded-answer cases, use an optional `expected_answer_text` column to check a required phrase alongside the expected record or page. The evaluator also checks that an answered response binds every inline citation to the returned citations. Review all other generated claims against the cited source. [Cases](rag_lite_eval_cases.csv) contain source-checked expected record/page IDs and [results](rag_lite_eval_results_final_2026-10-22.csv) are measured runs, separate from the historical participant study.
 
 Limits include 1,000-character questions, top-k 1–8, 25 MiB PDFs, at most 300 extracted pages per PDF, 8 KiB web requests and 30 queries/minute per client host/process. Longer originals require explicit reviewed partial selection. Search and optional generation are for historical or reference evidence. PDF searches require all meaningful keywords and prefer exact normalized phrases. A small engineering vocabulary also matches attested concepts such as crest elevation, earthfill and bentonite core walls. Full concepts and explicitly accented keywords constrain matches. Numbers are compared as whole literals, including decimal commas with one or two fractional digits and spaced thousands. Ambiguous three-digit comma forms stay literal. Missing source accents, identical diacritic inventories in different positions, and paraphrases can still cause misses or collisions. Check the original PDF pages and preserve original units. Public deployment needs access controls and shared rate limits.
 
 
 ## Project demonstration
 
-The single whole-project presenter route is maintained in [root DEMO.md](../../DEMO.md). Rehearse its current asset scopes, record values and physical-page links against the authorized local corpus before presenting. The live availability line describes evidence availability, not engineering validation; source UNVERIFIED and unknown authority/date remain distinct from reviewed records.
+Present from the public demo or a local run (see Synthetic public demo above). Rehearse asset scopes, record values and physical-page links against the authorized local corpus before presenting. The live availability line describes evidence availability, not engineering validation; source UNVERIFIED and unknown authority/date remain distinct from reviewed records.
 
 ## Evidence scope and recovery
 

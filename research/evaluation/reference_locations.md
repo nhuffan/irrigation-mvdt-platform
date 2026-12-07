@@ -90,4 +90,4 @@ pnpm --dir apps/web exec node --test tests/asset-location.test.mjs tests/spatial
 pnpm build:web
 ```
 
-Preserve raw maps, extracted candidates, mapping decisions, applied sidecar copies and before/after snapshots in the existing private evidence folder. Keep canonical geometry completeness and research acceptance unchanged; display-reference counts do not close F02. Store stage results only in root `STAGE_OUTPUTS.md` and keep root `DEMO.md` as the sole full-project demo guide.
+Preserve raw maps, extracted candidates, mapping decisions, applied sidecar copies and before/after snapshots in the existing private evidence folder. Keep canonical geometry completeness and research acceptance unchanged; display-reference counts do not close F02. Store stage results only in root `STAGE_OUTPUTS.md` and keep demo instructions in the root README and `research/ai-poc/README.md`.

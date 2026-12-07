@@ -1,5 +1,5 @@
 # Render Blueprint for the public demo API (SYNTHETIC Demo Reservoir only).
-# The web app deploys separately (Vercel); see research/ai-poc/DEMO_DEPLOY.md.
+# The web app deploys separately (Vercel); see research/ai-poc/README.md (Synthetic public demo).
 services:
   - type: web
     name: mvdt-demo-api

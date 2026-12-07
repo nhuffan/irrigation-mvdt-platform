@@ -8,9 +8,7 @@ Experimental future work: [historical evidence search preview](research/ai-poc/R
 
 Live demo (synthetic data only): [irrigation-mvdt-platform.vercel.app](https://irrigation-mvdt-platform.vercel.app/ai-research-preview).
 
-AI Research: [architecture](research/ai-poc/ARCHITECTURE.md) · [public demo on synthetic data: run, deploy, video script](research/ai-poc/DEMO_DEPLOY.md).
-
-Demo toàn bộ project: [DEMO.md](DEMO.md).
+AI Research (hướng phát triển chính): [run, demo, deploy, evaluation](research/ai-poc/README.md).
 
 ## Chạy local
 
