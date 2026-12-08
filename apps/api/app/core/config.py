@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     rag_embedding_timeout_seconds: float = Field(default=5, ge=1, le=30)
     # Search machine-read (OCR) sidecars of scanned pages; evidence only.
     rag_ocr_enabled: bool = False
+    # "Did you mean" field/passage suggestions from the local embedding model
+    # when keyword search finds nothing. Suggestions are never evidence.
+    rag_suggestions_enabled: bool = False
 
     rag_generation_enabled: bool = False
     rag_provider: str = "none"

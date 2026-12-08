@@ -1,7 +1,7 @@
 """Semantic fallback measurement: same admissible pool and gates as keyword search."""
 
 import pytest
-from test_demo_corpus import demo  # noqa: F401 - pytest fixture
+from test_demo_corpus import URL, ask, demo  # noqa: F401 - pytest fixture
 from test_rag_lite_ocr import write_sidecar
 
 from app.core.config import settings
@@ -136,3 +136,161 @@ def test_record_text_reads_label_and_key_words(demo):  # noqa: F811
     text = semantic.record_text(record)
     assert record.attribute_label in text
     assert record.attribute_key.replace("_", " ") in text
+
+
+# Stage 33: "did you mean" suggestions. Never evidence; picking one runs an
+# exact search over the same admissible pool.
+
+
+@pytest.fixture
+def suggestions_on(demo, monkeypatch):  # noqa: F811
+    from app.services.rag_lite import hybrid
+
+    monkeypatch.setattr(settings, "rag_suggestions_enabled", True)
+    monkeypatch.setattr(
+        hybrid, "embedding_similarity", lambda _settings: hybrid.ngram_similarity
+    )
+    return demo
+
+
+MISS = "how tall is the top of the embankment"
+
+
+def test_suggestions_are_off_by_default(demo):  # noqa: F811
+    client, _, corpus = demo
+    result = ask(client, corpus, MISS, corpus.main_dam)
+    assert result["status"] == "NOT_ENOUGH_EVIDENCE"
+    assert result["suggestions"] is None
+
+
+def test_confirmed_suggestions_return_exactly_the_suggested_evidence(suggestions_on):
+    client, _, corpus = suggestions_on
+    result = ask(client, corpus, MISS, corpus.main_dam)
+    assert result["status"] == "NOT_ENOUGH_EVIDENCE" and not result["citations"]
+    suggestions = result["suggestions"]
+    kinds = [s["kind"] for s in suggestions]
+    assert kinds == sorted(kinds, key=["field", "passage"].index)
+    assert 1 <= kinds.count("field") <= 3 and 1 <= kinds.count("passage") <= 3
+    pages = [(s["document_title"], s["page"]) for s in suggestions if s["page"]]
+    assert len(pages) == len(set(pages))
+    for s in suggestions:
+        if s["kind"] == "field":
+            confirmed = ask(
+                client,
+                corpus,
+                s["question"],
+                corpus.main_dam,
+                query_type="attribute",
+                attribute_key=s["attribute_key"],
+            )
+            assert [c["attribute_key"] for c in confirmed["citations"]] == [
+                s["attribute_key"]
+            ]
+        else:
+            confirmed = ask(
+                client,
+                corpus,
+                s["question"],
+                corpus.main_dam,
+                query_type="document",
+                passage_id=s["passage_id"],
+            )
+            assert [c["citation_id"] for c in confirmed["citations"]] == [
+                s["passage_id"]
+            ]
+            assert confirmed["citations"][0]["page"] == s["page"]
+            assert any("suggested passage" in x for x in confirmed["limitations"])
+            assert s["question"] == MISS
+        assert confirmed["suggestions"] is None
+
+
+def test_no_suggestions_for_hits_refusals_or_later_pages(suggestions_on):
+    client, _, corpus = suggestions_on
+    hit = ask(client, corpus, "crest elevation", corpus.main_dam)
+    assert hit["citations"] and hit["suggestions"] is None
+    refused = ask(client, corpus, "Is this structure safe to operate today?")
+    assert refused["suggestions"] is None
+    mismatch = ask(client, corpus, "spillway discharge", corpus.main_dam)
+    assert "SCOPE_MISMATCH" in mismatch["reason_codes"]
+    assert mismatch["suggestions"] is None
+    later = ask(client, corpus, MISS, corpus.main_dam, page=2, page_size=5)
+    assert later["suggestions"] is None
+
+
+def test_suggestions_respect_query_type_and_numbers(suggestions_on):
+    client, _, corpus = suggestions_on
+    fields = ask(client, corpus, MISS, corpus.main_dam, query_type="attribute")
+    assert {s["kind"] for s in fields["suggestions"]} == {"field"}
+    corpus_wide = ask(client, corpus, MISS)
+    assert {s["kind"] for s in corpus_wide["suggestions"]} == {"passage"}
+    numbered = ask(client, corpus, "embankment top, 42.5 m?", corpus.main_dam)
+    assert numbered["suggestions"] and all(
+        "42.5" in (s["excerpt"] or "") or s["kind"] == "field"
+        for s in numbered["suggestions"]
+    )
+    assert (
+        ask(client, corpus, "embankment top, 77.7 m?", corpus.main_dam)["suggestions"]
+        is None
+    )
+
+
+def test_embedding_failure_keeps_the_keyword_result(demo, monkeypatch):  # noqa: F811
+    from app.services.rag_lite import hybrid
+
+    client, _, corpus = demo
+    monkeypatch.setattr(settings, "rag_suggestions_enabled", True)
+    monkeypatch.setattr(hybrid, "embedding_similarity", lambda _settings: None)
+    unavailable = ask(client, corpus, MISS, corpus.main_dam)
+
+    def broken(question, texts):
+        raise hybrid.EmbeddingUnavailable("down")
+
+    monkeypatch.setattr(hybrid, "embedding_similarity", lambda _settings: broken)
+    failed = ask(client, corpus, MISS, corpus.main_dam)
+    for result in (unavailable, failed):
+        assert result["status"] == "NOT_ENOUGH_EVIDENCE"
+        assert result["suggestions"] is None
+
+
+def test_passage_id_opens_only_admissible_passages(demo):  # noqa: F811
+    from app.services.rag_lite.indexer import inspect_document, load_allowlist
+    from app.services.rag_lite.retriever import documents_for_reservoir
+
+    client, db, corpus = demo
+    bogus = ask(
+        client,
+        corpus,
+        "anything",
+        query_type="document",
+        passage_id="doc-" + "0" * 64,
+    )
+    assert bogus["status"] == "NOT_ENOUGH_EVIDENCE" and not bogus["citations"]
+    allowlist = load_allowlist(settings.rag_lite_allowlist_path)
+    instructional = [
+        f"doc-{chunk['chunk_id']}"
+        for doc in documents_for_reservoir(db, corpus.reservoir.id)
+        for chunk in (
+            inspect_document(corpus.storage, settings, doc, allowlist)[0] or {}
+        ).get("chunks", [])
+        if any(phrase in fold(chunk["text"]) for phrase in UNSUPPORTED[15:])
+    ]
+    assert instructional
+    for passage_id in instructional:
+        opened = ask(
+            client, corpus, "anything", query_type="document", passage_id=passage_id
+        )
+        assert not opened["citations"]
+
+
+def test_passage_id_requires_a_document_search(demo):  # noqa: F811
+    client, _, corpus = demo
+    body = {
+        "question": "anything",
+        "reservoir_id": str(corpus.reservoir.id),
+        "all_authorized_docs": True,
+        "passage_id": "doc-" + "0" * 64,
+    }
+    assert client.post(URL, json=body).status_code == 422
+    body["query_type"] = "document"
+    body["passage_id"] = "doc-../../etc"
+    assert client.post(URL, json=body).status_code == 422

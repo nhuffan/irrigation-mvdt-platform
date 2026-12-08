@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TRACE_STEP_LABELS, citationHref, displayValue, evidenceReasonText, metadataLabel, groupDocuments, criticalRetrievalIssue, searchFeedback, paginationItems } from '../src/lib/rag-lite.ts';
+import { TRACE_STEP_LABELS, citationHref, displayValue, evidenceReasonText, metadataLabel, groupDocuments, criticalRetrievalIssue, searchFeedback, paginationItems, SUGGESTION_NOTE, openedFromSuggestion } from '../src/lib/rag-lite.ts';
 
 const resultHeading = result => searchFeedback(result).title;
 
@@ -277,4 +277,15 @@ test('result heading uses the full count, while current-page grouping retains ev
 test('machine-read (OCR) passages are named in the screening step label', () => {
   assert.match(TRACE_STEP_LABELS.screening, /machine-read \(OCR\)/);
   assert.match(TRACE_STEP_LABELS.screening, /instruction-like/);
+});
+
+test('suggestions are labelled as not evidence and require a pick', () => {
+  assert.match(SUGGESTION_NOTE, /not evidence/);
+  assert.match(SUGGESTION_NOTE, /Pick one/);
+});
+
+test('a passage opened from a picked suggestion is flagged from the API limitation', () => {
+  const base = { status: 'RETRIEVAL_ONLY', answer: null, asset_id: null, citations: [] };
+  assert.equal(openedFromSuggestion({ ...base, limitations: ['Opened the suggested passage you selected; it was not matched by your keywords. Check it answers your question'] }), true);
+  assert.equal(openedFromSuggestion({ ...base, limitations: ['PDF search requires all search keywords'] }), false);
 });

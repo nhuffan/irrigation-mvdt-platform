@@ -14,6 +14,7 @@ from app.db.session import read_only_session
 from app.schemas.rag_lite import RagCoverage, RagQuery, RagResponse
 from app.services.rag_lite.generation import generation_available, grounded_response
 from app.services.rag_lite.retriever import retrieve
+from app.services.rag_lite.semantic import did_you_mean
 from app.services.storage_service import get_storage
 from app.storage.base import Storage
 
@@ -74,13 +75,19 @@ def query(
 ):
     response.headers["Cache-Control"] = "no-store"
     if body.mode == "evidence_only" or not settings.rag_generation_enabled:
-        return retrieve(db, storage, settings, body)
+        result = retrieve(db, storage, settings, body)
+        result.suggestions = did_you_mean(db, storage, settings, body, result)
+        return result
     evidence_request = body.model_copy(update={"mode": "evidence_only"})
     evidence = retrieve(db, storage, settings, evidence_request)
+    suggestions = did_you_mean(db, storage, settings, evidence_request, evidence)
     # Everything needed for the answer is already materialized. Close the
     # read-only transaction before checking or contacting the model.
     db.close()
-    return grounded_response(settings, body, evidence)
+    result = grounded_response(settings, body, evidence)
+    if not result.citations:
+        result.suggestions = suggestions
+    return result
 
 
 @router.get("/demo-questions", dependencies=[Depends(enabled)])

@@ -13,6 +13,8 @@ class RagQuery(BaseModel):
     mode: Literal["evidence_only", "grounded_answer"] = "evidence_only"
     query_type: Literal["auto", "attribute", "document"] = "auto"
     attribute_key: str | None = Field(default=None, min_length=1, max_length=100)
+    # Opens one admissible PDF passage the user picked from a suggestion.
+    passage_id: str | None = Field(default=None, pattern=r"^doc-[0-9a-f]{64}$")
     top_k: int = Field(default=5, ge=1, le=8)
     page: int | None = Field(default=None, ge=1, le=10000)
     page_size: int | None = Field(default=None, ge=1, le=20)
@@ -31,6 +33,8 @@ class RagQuery(BaseModel):
             self.attribute_key or self.query_type == "attribute"
         ):
             raise ValueError("Exact attributes require one asset UUID")
+        if self.passage_id and (self.attribute_key or self.query_type != "document"):
+            raise ValueError("A suggested passage is opened as a document search")
         return self
 
 
@@ -134,6 +138,20 @@ class AnswerTrace(BaseModel):
                 self.add(name, "skipped", detail)
 
 
+class SearchSuggestion(BaseModel):
+    """A "did you mean" shortcut. Not evidence: picking it runs an exact search."""
+
+    kind: Literal["field", "passage"]
+    label: str
+    question: str
+    attribute_key: str | None = None
+    passage_id: str | None = None
+    document_title: str | None = None
+    page: int | None = None
+    excerpt: str | None = None
+    extraction: Literal["text", "ocr"] = "text"
+
+
 class RagResponse(BaseModel):
     status: Literal[
         "ANSWERED", "RETRIEVAL_ONLY", "NOT_ENOUGH_EVIDENCE", "GENERATION_UNAVAILABLE"
@@ -145,6 +163,8 @@ class RagResponse(BaseModel):
     reason_codes: list[EvidenceReason] = Field(default_factory=list)
     pagination: RagPagination | None = None
     trace: AnswerTrace | None = None
+    # Present only when keyword search found nothing and suggestions are on.
+    suggestions: list[SearchSuggestion] | None = None
 
 
 class RagCoverageDiagnostics(BaseModel):

@@ -13,9 +13,11 @@ Gates kept from keyword retrieval:
 - every numeric literal in the question must appear in the candidate;
 - a similarity threshold, separate for reviewed fields and PDF passages.
 
-It is not wired into ``retrieve``: Stage 32 only measures whether a fallback
-used when keyword search finds nothing would recover paraphrases without
-admitting evidence for questions that have none.
+Stage 32 measured that a threshold cannot separate paraphrases from
+questions without evidence, so nothing here is admitted as evidence. Stage 33
+uses the ranking only for "did you mean" suggestions (``did_you_mean``) shown
+when keyword search finds nothing; picking one runs an exact search by
+``attribute_key`` or ``passage_id`` over the same admissible pool.
 """
 
 from dataclasses import dataclass
@@ -23,7 +25,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 
 from app.models.asset import Asset
-from app.services.rag_lite import ocr
+from app.schemas.rag_lite import SearchSuggestion
+from app.services.rag_lite import hybrid, ocr
 from app.services.rag_lite.indexer import inspect_document, load_allowlist
 from app.services.rag_lite.retriever import (
     UNSUPPORTED,
@@ -154,3 +157,87 @@ def fallback(
         c for c in chunks if c.score >= chunk_threshold
     ]
     return kept[:top_k]
+
+
+SUGGESTIONS_PER_KIND = 3
+EXCERPT_CHARS = 160
+NO_SUGGESTIONS = {"OUT_OF_SCOPE", "SCOPE_MISMATCH"}
+
+
+def field_question(record) -> str:
+    """The label without its provenance qualifier, as in suggested questions.
+
+    Qualifiers such as "(không xác nhận hiện trạng)" would trip the
+    out-of-scope guard when the pick is searched.
+    """
+    return record.attribute_label.partition(" theo ")[0].strip() or record.attribute_key
+
+
+def suggest(pool: Pool, similarity, asked: str, top_k: int = SUGGESTIONS_PER_KIND):
+    """Best-ranked reviewed fields, then best pages (one passage per page).
+
+    ``asked`` is the user's own question, kept for a picked passage.
+    """
+    if pool.refused:
+        return []
+    records, chunks = score_pool(pool, similarity)
+    result = [
+        SearchSuggestion(
+            kind="field",
+            label=row.item.attribute_label,
+            question=field_question(row.item),
+            attribute_key=row.item.attribute_key,
+        )
+        for row in records[:top_k]
+    ]
+    pages = set()
+    for row in chunks:
+        doc, chunk = row.item
+        if (doc.id, chunk["page"]) in pages:
+            continue
+        pages.add((doc.id, chunk["page"]))
+        text = chunk["text"]
+        result.append(
+            SearchSuggestion(
+                kind="passage",
+                label=f"{doc.original_file_name} · p.{chunk['page']}",
+                question=asked,
+                passage_id=f"doc-{chunk['chunk_id']}",
+                document_title=doc.original_file_name,
+                page=chunk["page"],
+                excerpt=text[:EXCERPT_CHARS]
+                + ("…" if len(text) > EXCERPT_CHARS else ""),
+                extraction=chunk.get("source", "text"),
+            )
+        )
+        if len(pages) == top_k:
+            break
+    return result
+
+
+def wants_suggestions(settings, request, result) -> bool:
+    return bool(
+        getattr(settings, "rag_suggestions_enabled", False)
+        and not result.citations
+        and not request.attribute_key
+        and not request.passage_id
+        and (request.page or 1) == 1
+        and not NO_SUGGESTIONS & set(result.reason_codes)
+    )
+
+
+def did_you_mean(db, storage, settings, request, result, similarity=None):
+    """Suggestions for an empty keyword result, or ``None`` when not offered.
+
+    Any embedding failure yields no suggestions; the keyword result stands.
+    """
+    if not wants_suggestions(settings, request, result):
+        return None
+    similarity = similarity or hybrid.embedding_similarity(settings)
+    if similarity is None:
+        return None
+    try:
+        pool = admissible_pool(db, storage, settings, request)
+        return suggest(pool, similarity, request.question) or None
+    except Exception:  # noqa: BLE001 - suggestions are optional
+        return None

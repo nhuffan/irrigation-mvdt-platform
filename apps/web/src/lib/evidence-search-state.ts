@@ -3,9 +3,10 @@ import type { RagSearchMode } from "./rag-lite";
 /** Persist only a validated search request. Results are always rechecked against live evidence. */
 export type EvidenceSearchState = {
   assetId: string; allDocs: boolean; question: string;
-  queryType: "auto" | "attribute" | "document"; attributeKey?: string; page: number; draft?: boolean;
+  queryType: "auto" | "attribute" | "document"; attributeKey?: string; passageId?: string; page: number; draft?: boolean;
 };
-const keys = ["q", "scope", "asset", "search", "field", "page", "draft"];
+const keys = ["q", "scope", "asset", "search", "field", "passage", "page", "draft"];
+const PASSAGE_ID = /^doc-[0-9a-f]{64}$/;
 
 export function parseEvidenceSearch(params: Record<string, string | string[] | undefined>, assetIds: string[]): EvidenceSearchState | null {
   if (keys.some(key => Array.isArray(params[key]))) return null;
@@ -13,15 +14,16 @@ export function parseEvidenceSearch(params: Record<string, string | string[] | u
   const draft = value("draft") === "1";
   if (value("draft") && !draft) return null;
   const question = value("q").trim(), scope = value("scope"), assetId = value("asset");
-  const queryType = value("search"), attributeKey = value("field");
+  const queryType = value("search"), attributeKey = value("field"), passageId = value("passage");
   const pageText = value("page") || "1", page = Number(pageText);
   if ((!draft && question.length < 2) || question.length > 1000 || !["asset", "corpus"].includes(scope)) return null;
   if (scope === "asset" ? !assetIds.includes(assetId) : !!assetId) return null;
   if (queryType !== "auto" && queryType !== "attribute" && queryType !== "document") return null;
   if (scope === "corpus" && (queryType !== "document" || attributeKey)) return null;
   if (attributeKey && (queryType !== "attribute" || !/^[a-zA-Z0-9_]{1,100}$/.test(attributeKey))) return null;
+  if (passageId && (queryType !== "document" || !PASSAGE_ID.test(passageId))) return null;
   if (!/^[1-9]\d{0,4}$/.test(pageText) || !Number.isSafeInteger(page) || page > 10000) return null;
-  return { assetId, allDocs: scope === "corpus", question, queryType, ...(draft ? { draft: true } : {}), ...(attributeKey ? { attributeKey } : {}), page };
+  return { assetId, allDocs: scope === "corpus", question, queryType, ...(draft ? { draft: true } : {}), ...(attributeKey ? { attributeKey } : {}), ...(passageId ? { passageId } : {}), page };
 }
 
 export function evidenceSearchUrl(href: string, state: EvidenceSearchState | null): string {
@@ -34,6 +36,7 @@ export function evidenceSearchUrl(href: string, state: EvidenceSearchState | nul
     if (!state.allDocs) url.searchParams.set("asset", state.assetId);
     url.searchParams.set("search", state.queryType);
     if (state.attributeKey) url.searchParams.set("field", state.attributeKey);
+    if (state.passageId) url.searchParams.set("passage", state.passageId);
     url.searchParams.set("page", String(state.page));
   }
   return `${url.pathname}${url.search}${url.hash}`;
@@ -47,6 +50,7 @@ export function evidenceQueryPayload(state: EvidenceSearchState, mode: RagSearch
     mode,
     query_type: state.queryType,
     ...(state.attributeKey ? { attribute_key: state.attributeKey } : {}),
+    ...(state.passageId ? { passage_id: state.passageId } : {}),
     ...(mode === "grounded_answer" ? { top_k: 5 } : { page: state.page, page_size: 5 }),
   };
 }

@@ -70,6 +70,27 @@ export type RagResult = {
   reason_codes?: string[];
   pagination?: { page: number; page_size: number; total_results: number; total_pages: number } | null;
   trace?: AnswerTrace | null;
+  /** "Did you mean" shortcuts when keyword search found nothing. Never evidence. */
+  suggestions?: RagSuggestion[] | null;
+};
+
+export const SUGGESTION_NOTE = "No exact match for your keywords. These are close fields or pages ranked by a local model; they are not evidence. Pick one to run an exact search.";
+
+/** The API marks a passage opened from a picked suggestion with this limitation. */
+export function openedFromSuggestion(result: RagResult): boolean {
+  return result.limitations.some(line => line.startsWith("Opened the suggested passage"));
+}
+
+export type RagSuggestion = {
+  kind: "field" | "passage";
+  label: string;
+  question: string;
+  attribute_key: string | null;
+  passage_id: string | null;
+  document_title: string | null;
+  page: number | null;
+  excerpt: string | null;
+  extraction: "text" | "ocr";
 };
 
 export type RagDemo = { question: string; attribute_key: string | null; attribute_label?: string; query_type?: "document" };

@@ -3,7 +3,7 @@
 import type { RefObject } from "react";
 import { OriginLink } from "@/components/documents/document-link";
 import { evidenceDisplayText } from "@/lib/evidence-display";
-import { citationHref, criticalRetrievalIssue, displayValue, evidenceReasonText, metadataLabel, groupDocuments, searchFeedback, paginationItems, type RagCitation, type RagResult, type RagSearchMode } from "@/lib/rag-lite";
+import { citationHref, criticalRetrievalIssue, displayValue, evidenceReasonText, metadataLabel, groupDocuments, searchFeedback, paginationItems, SUGGESTION_NOTE, openedFromSuggestion, type RagCitation, type RagResult, type RagSearchMode, type RagSuggestion } from "@/lib/rag-lite";
 import { AnswerTraceView } from "./answer-trace";
 import styles from "./rag-lite.module.css";
 
@@ -78,8 +78,25 @@ function DocumentCard({ citations }: { citations: RagCitation[] }) {
   </article>;
 }
 
-export function EvidenceResults({ result, mode, headingRef, onCorpus, onPage }: {
+/** Ranked by a local embedding model; not evidence until the user picks one and the exact search returns it. */
+function DidYouMean({ suggestions, onPick }: { suggestions: RagSuggestion[]; onPick: (suggestion: RagSuggestion) => void }) {
+  const fields = suggestions.filter(s => s.kind === "field"), passages = suggestions.filter(s => s.kind === "passage");
+  return <div className={styles.didYouMean} role="group" aria-labelledby="did-you-mean-title">
+    <h3 id="did-you-mean-title">Did you mean?</h3>
+    <p>{SUGGESTION_NOTE}</p>
+    {fields.length > 0 && <div className={styles.suggestionRow}>{fields.map(s => <button type="button" key={s.attribute_key} onClick={() => onPick(s)}>
+      <span className={styles.suggestionKind}>Field</span>{evidenceDisplayText(s.label)}</button>)}</div>}
+    {passages.length > 0 && <ul className={styles.suggestionPassages}>{passages.map(s => <li key={s.passage_id}>
+      <button type="button" onClick={() => onPick(s)}><span className={styles.suggestionKind}>PDF · p.{s.page}</span>{s.document_title}</button>
+      {s.excerpt && <q>{s.excerpt}</q>}
+      {s.extraction === "ocr" && <span className={styles.suggestionOcr}>Machine-read (OCR)</span>}
+    </li>)}</ul>}
+  </div>;
+}
+
+export function EvidenceResults({ result, mode, headingRef, onCorpus, onPage, onSuggestion }: {
   result: RagResult; mode: RagSearchMode; headingRef: RefObject<HTMLHeadingElement | null>; onCorpus?: () => void; onPage: (page: number) => void;
+  onSuggestion?: (suggestion: RagSuggestion) => void;
 }) {
   const attributes = result.citations.filter(c => c.kind === "technical_attribute");
   const documents = groupDocuments(result.citations);
@@ -96,6 +113,8 @@ export function EvidenceResults({ result, mode, headingRef, onCorpus, onPage }: 
         <button type="button" className="text-link" onClick={onCorpus}>Search all authorized PDFs</button>
         <span>Corpus-wide; no asset attribution.</span>
       </div>}
+      {!result.citations.length && onSuggestion && !!result.suggestions?.length && <DidYouMean suggestions={result.suggestions} onPick={onSuggestion} />}
+      {result.citations.length > 0 && openedFromSuggestion(result) && <p className={styles.ocrNote}>Opened from a suggestion you picked; it was not matched by your keywords. Check that it answers your question.</p>}
     </header>
     {result.status === "ANSWERED" && result.answer && result.citations.length > 0 && <div className={`panel ${styles.answer}`}>
       <h3>Grounded answer</h3>

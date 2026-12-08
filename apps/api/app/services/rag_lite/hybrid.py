@@ -196,6 +196,11 @@ def similarity_for(settings) -> Similarity | None:
         return ngram_similarity
     if backend != "ollama":
         return None
+    return embedding_similarity(settings)
+
+
+def embedding_similarity(settings) -> Similarity | None:
+    """The local Ollama embedding similarity, or ``None`` if unusable."""
     key = (
         getattr(settings, "rag_embedding_model", ""),
         float(getattr(settings, "rag_embedding_timeout_seconds", 5)),

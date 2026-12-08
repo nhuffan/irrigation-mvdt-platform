@@ -513,8 +513,21 @@ def retrieve(
                 limitations.append("A potentially instructional passage was excluded")
                 continue
             candidates.append((doc, chunk, tokens(chunk["text"])))
-    ranked = rank_document_chunks(candidates, search_question, query_tokens)
-    if getattr(settings, "rag_hybrid_enabled", False):
+    if request.passage_id:
+        # A passage the user picked from a suggestion: same admissible
+        # candidates as keyword search, selected by identity, not keywords.
+        ranked = [
+            (1, 0, doc, chunk)
+            for doc, chunk, _ in candidates
+            if f"doc-{chunk['chunk_id']}" == request.passage_id
+        ]
+        limitations.append(
+            "Opened the suggested passage you selected; it was not matched by "
+            "your keywords. Check it answers your question"
+        )
+    else:
+        ranked = rank_document_chunks(candidates, search_question, query_tokens)
+    if getattr(settings, "rag_hybrid_enabled", False) and not request.passage_id:
         ranked = hybrid.rerank(ranked, search_question, hybrid.similarity_for(settings))
     limitations.append(
         "PDF search requires all search keywords; exact normalized phrases rank first. "

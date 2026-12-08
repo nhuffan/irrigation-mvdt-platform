@@ -72,6 +72,14 @@ RAG_LITE_ALLOWLIST_PATH=... uv run python -m scripts.evaluate_rag_semantic --out
 
 Result (Stage 32): the model ranks the right reviewed field first in most paraphrases, but its score cannot decide *whether* evidence exists, so admitting evidence automatically produced wrong evidence. The next step is "did you mean" suggestions the user confirms, not automatic evidence.
 
+## "Did you mean" suggestions (opt-in)
+
+With `RAG_SUGGESTIONS_ENABLED=true` and a local Ollama embedding model (`RAG_EMBEDDING_MODEL`, default `bge-m3`), a page-1 search that finds nothing and was not refused returns up to 3 reviewed fields and 3 PDF pages from the same admissible pool, ranked by the model after the numeric-literal gate (`suggestions` in the response). They are not evidence: the web shows them under "Did you mean?" and a pick runs an exact search, by `attribute_key` for a field or by the new `passage_id` for a passage, which re-checks scope, authorization, checksum, index and excluded passages. A passage opened this way is flagged as not matched by the keywords. Embedding errors or time-outs return no suggestions and leave the keyword result unchanged. Measure from `apps/api` with Ollama running:
+
+```bash
+RAG_LITE_ALLOWLIST_PATH=... uv run python -m scripts.evaluate_rag_suggestions --output <new.csv>
+```
+
 ## Optional OCR for scanned pages
 
 Scanned PDFs have no extractable text, so keyword search cannot read them. `scripts/build_rag_ocr.py` (macOS only) reads those pages on-device with Apple Vision (`scripts/ocr/vision_ocr.swift`, Vietnamese and English; no download, no network) and writes a separate `{document_id}.ocr.json` sidecar next to the page index. It only reads authorized documents whose checksum, index and scope pin are valid, only documents without a reviewed section profile, and only pages with no extracted characters. The page index, corpus manifest, allowlist and pins are never modified. Pages below the confidence threshold (0.85; drawings and stamps) are recorded but not searchable.

@@ -71,3 +71,17 @@ test('draft scope and keywords survive reload without automatically submitting a
   assert.equal(parseEvidenceSearch({...base,draft:'yes'},[asset]),null);
   assert.equal(parseEvidenceSearch({...base,draft:['1','0']},[asset]),null);
 });
+
+test('a picked suggested passage round-trips as an exact document search', () => {
+  const passage = 'doc-' + 'a'.repeat(64);
+  const state = parseEvidenceSearch({ ...base, page: '1', passage }, [asset]);
+  assert.equal(state.passageId, passage);
+  const url = evidenceSearchUrl('/ai-research-preview', state);
+  assert.deepEqual(parseEvidenceSearch(Object.fromEntries(new URL(url, 'http://local').searchParams), [asset]), state);
+  assert.equal(evidenceQueryPayload(state).passage_id, passage);
+  assert.equal('passage_id' in evidenceQueryPayload({ ...state, passageId: undefined }), false);
+  for (const bad of [
+    { passage: 'doc-../../etc' }, { passage: 'doc-' + 'A'.repeat(64) }, { passage: 'x' },
+    { passage, search: 'auto' }, { passage, search: 'attribute', field: 'reported_sill_elevation' },
+  ]) assert.equal(parseEvidenceSearch({ ...base, ...bad }, [asset]), null, JSON.stringify(bad));
+});

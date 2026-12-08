@@ -13,7 +13,7 @@ import styles from "./rag-lite.module.css";
 type SearchAsset = Pick<Asset, "id" | "asset_code" | "name" | "parent_asset_id">;
 type SearchRun = { result: RagResult; scopeName: string; pageChange: boolean; mode: RagSearchMode };
 type SearchOptions = {
-  value?: string; attributeKey?: string; page?: number; pageChange?: boolean;
+  value?: string; attributeKey?: string; passageId?: string; page?: number; pageChange?: boolean;
   requestedType?: string; restored?: EvidenceSearchState; mode?: RagSearchMode;
 };
 
@@ -48,7 +48,7 @@ export function AskPanel({ assets, generationAvailable, initialAssetId, initialS
     setQuestion(stored.question); setQueryType(stored.queryType);
     if (stored.draft) { setBusy(false); return; }
     // History restores supporting evidence. A model call always requires a fresh user action.
-    void ask({ value: stored.question, attributeKey: stored.attributeKey, page: stored.page, requestedType: stored.queryType, restored: stored });
+    void ask({ value: stored.question, attributeKey: stored.attributeKey, passageId: stored.passageId, page: stored.page, requestedType: stored.queryType, restored: stored });
   });
   useEffect(() => {
     const gate = new AbortController();
@@ -103,15 +103,15 @@ export function AskPanel({ assets, generationAvailable, initialAssetId, initialS
   }
   function clear() { draft({ question: "" }); setQuestion(""); input.current?.focus(); }
   function cancel() { active.current?.abort(); remember(run ? completedRequest.current : { assetId: allDocs ? "" : assetId, allDocs, question, queryType: allDocs ? "document" : queryType as EvidenceSearchState["queryType"], page: 1, draft: true }); setBusy(false); setCancelled(true); input.current?.focus(); }
-  async function ask({ value = question, attributeKey, page = 1, pageChange = false, requestedType = queryType, restored, mode: requestedMode = "evidence_only" }: SearchOptions = {}) {
+  async function ask({ value = question, attributeKey, passageId, page = 1, pageChange = false, requestedType = queryType, restored, mode: requestedMode = "evidence_only" }: SearchOptions = {}) {
     const trimmed = value.trim(), selectedId = restored?.assetId ?? assetId, corpus = restored?.allDocs ?? allDocs;
     if (trimmed.length < 2 || (!corpus && !selectedId)) return;
     active.current?.abort();
     const controller = new AbortController(); active.current = controller;
     const requestMode = generationAvailable ? requestedMode : "evidence_only";
-    const resolvedType = attributeKey ? "attribute" : corpus ? "document" : requestedType === "attribute" || requestedType === "document" ? requestedType : "auto";
-    lastRequest.current = { value: trimmed, attributeKey, page, requestedType: resolvedType, mode: requestMode };
-    const requestState: EvidenceSearchState = { question: trimmed, assetId: corpus ? "" : selectedId, allDocs: corpus, queryType: resolvedType, attributeKey, page };
+    const resolvedType = attributeKey ? "attribute" : passageId || corpus ? "document" : requestedType === "attribute" || requestedType === "document" ? requestedType : "auto";
+    lastRequest.current = { value: trimmed, attributeKey, passageId, page, requestedType: resolvedType, mode: requestMode };
+    const requestState: EvidenceSearchState = { question: trimmed, assetId: corpus ? "" : selectedId, allDocs: corpus, queryType: resolvedType, attributeKey, passageId, page };
     remember(requestState);
     setQuestion(trimmed); setBusy(true); setError(""); setCancelled(false);
     if (!pageChange) setRun(null);
@@ -216,6 +216,7 @@ export function AskPanel({ assets, generationAvailable, initialAssetId, initialS
         <h2>{grounded ? "Grounded answer unavailable" : "Search unavailable"}</h2><p>{error}</p><button className="text-link" onClick={() => void ask(lastRequest.current ?? undefined)}>Retry {grounded ? "answer" : "search"}</button>
       </div>}
       {run && <EvidenceResults result={run.result} mode={run.mode} headingRef={heading} onCorpus={!allDocs ? searchCorpus : undefined}
+        onSuggestion={suggestion => { const type = suggestion.kind === "field" ? "attribute" : "document"; setQueryType(type); void ask({ value: suggestion.question, attributeKey: suggestion.attribute_key ?? undefined, passageId: suggestion.passage_id ?? undefined, requestedType: type, mode: run.mode }); }}
         onPage={page => void ask({ ...lastRequest.current, page, pageChange: true, mode: "evidence_only" })} />}
       {!busy && !run && !error && !cancelled && <p className={styles.startState}>Enter keywords to search historical evidence.</p>}
     </div>
